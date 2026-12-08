@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>주수별 초음파 레이아웃</title>
+<style>
+  :root {
+    --bg: #f4f4f6;
+    --surface: #ffffff;
+    --text: #18181b;
+    --muted: #71717a;
+    --border: #e4e4e7;
+    --accent: #18181b;
+    --accent-soft: rgba(24, 24, 27, 0.08);
+    --danger: #e11d48;
+    --scrim: rgba(0, 0, 0, 0.55);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f0f11;
+      --surface: #1c1c1f;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --border: #2c2c30;
+      --accent: #ffffff;
+      --accent-soft: rgba(255, 255, 255, 0.12);
+    }
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    max-width: 460px;
+    margin: 0 auto;
+    min-height: 100vh;
+    padding: 12px 14px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .toolbar-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pill-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 7px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .pill-btn.active {
+    background: var(--accent);
+    color: var(--surface);
+    border-color: var(--accent);
+  }
+  .save-btn {
+    border: none;
+    background: #18181b;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 8px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  @media (prefers-color-scheme: dark) {
+    .save-btn { background: #ffffff; color: #111111; }
+  }
+  .save-btn:active, .pill-btn:active { transform: scale(0.97); opacity: 0.85; }
+
+  .quick-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .bulk-btn {
+    flex: 1;
+    border: 1px dashed var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 9px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .reset-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--danger);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 9px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .canvas-card {
+    background: #ffffff;
+    color: #262626;
+    border-radius: 14px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+    padding: 26px 18px 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    aspect-ratio: 4 / 5;
+    width: 100%;
+    transition: aspect-ratio 0.2s ease;
+  }
+  .canvas-card.ratio-story {
+    aspect-ratio: 9 / 16;
+    padding: 40px 18px;
+  }
+
+  .card-title-btn {
+    background: transparent;
+    border: 1px dashed transparent;
+    border-radius: 8px;
+    color: #3f3f46;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    text-align: center;
+    padding: 4px 8px;
+    margin: 0 auto 18px;
+    cursor: pointer;
+    max-width: 100%;
+    word-break: break-word;
+  }
+  .card-title-btn:hover { border-color: #d4d4d8; }
+
+  .grid-3x3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    column-gap: 10px;
+    row-gap: 14px;
+    width: 100%;
+  }
+
+  .slot-wrap { display: flex; flex-direction: column; align-items: center; }
+  .slot-box {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: #0a0a0a;
+    border-radius: 2px;
+    overflow: hidden;
+    position: relative;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .slot-badge {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    font-size: 10px;
+    line-height: 1;
+    background: rgba(0,0,0,0.58);
+    color: #fff;
+    padding: 3px 5px;
+    border-radius: 5px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .app.fullscreen-record .slot-badge { display: none; }
+  .slot-box img, .slot-box video {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+  }
+  .slot-num {
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 13px;
+    font-weight: 500;
+    user-select: none;
+  }
+  .slot-label {
+    margin-top: 5px;
+    font-size: 10.5px;
+    color: #52525b;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    text-align: center;
+    cursor: pointer;
+    padding: 1px 4px;
+    border-radius: 4px;
+    min-height: 16px;
+  }
+
+  .hint {
+    margin-top: 12px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--scrim);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .modal-backdrop.open { display: flex; }
+  .sheet {
+    width: 100%;
+    max-width: 460px;
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 18px 18px 0 0;
+    padding: 14px 16px calc(22px + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 30px rgba(0,0,0,0.22);
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .sheet-handle {
+    width: 38px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    margin: 0 auto 14px;
+  }
+  .sheet-title {
+    font-size: 15px;
+    font-weight: 700;
+    margin: 0 0 12px;
+    text-align: center;
+  }
+  .field-label {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+    margin: 12px 0 6px;
+  }
+  .text-input {
+    width: 100%;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    outline: none;
+  }
+  .sheet-row { display: flex; gap: 8px; margin-top: 8px; }
+  .sheet-btn {
+    flex: 1;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 8px;
+    border-radius: 10px;
+    cursor: pointer;
+    text-align: center;
+    text-decoration: none;
+  }
+  .sheet-btn.primary {
+    background: var(--accent);
+    color: var(--surface);
+    border-color: var(--accent);
+  }
+  .sheet-btn.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .sheet-btn.danger {
+    color: var(--danger);
+    border-color: rgba(225, 29, 72, 0.35);
+  }
+  .sheet-btn:disabled { opacity: 0.38; cursor: default; }
+
+  .thumb-box {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 12px;
+    padding: 10px;
+  }
+  .thumb-preview-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .thumb-mini {
+    width: 88px;
+    aspect-ratio: 4 / 3;
+    background: #0a0a0a;
+    border-radius: 6px;
+    overflow: hidden;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #a1a1aa;
+    font-size: 11px;
+  }
+  .thumb-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb-slider-wrap { flex: 1; min-width: 0; }
+  .thumb-slider { width: 100%; accent-color: var(--accent); }
+  .thumb-time { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .export-preview {
+    width: 100%;
+    max-height: 52vh;
+    object-fit: contain;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #ffffff;
+    display: block;
+    margin: 0 auto 10px;
+  }
+  .export-tip {
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+    margin-bottom: 10px;
+    line-height: 1.45;
+  }
+  .progress-wrap { padding: 20px 8px; text-align: center; }
+  .progress-bar-bg {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+    margin: 12px 0;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    transition: width 0.12s linear;
+  }
+
+  .app.fullscreen-record .toolbar,
+  .app.fullscreen-record .quick-bar,
+  .app.fullscreen-record .hint { display: none; }
+  .app.fullscreen-record {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #ffffff;
+    padding: 0;
+    min-height: 100vh;
+  }
+  .app.fullscreen-record .canvas-card {
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .exit-fs-btn {
+    display: none;
+    position: fixed;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 60;
+    border: none;
+    background: rgba(24, 24, 27, 0.72);
+    color: #fff;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 7px 14px;
+    border-radius: 999px;
+    backdrop-filter: blur(6px);
+  }
+  .app.fullscreen-record .exit-fs-btn { display: block; }
+
+  input[type="file"] { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="toolbar">
+    <div class="toolbar-left">
+      <button class="pill-btn active" id="btnRatioFeed" type="button">피드 4:5</button>
+      <button class="pill-btn" id="btnRatioStory" type="button">스토리 9:16</button>
+      <button class="pill-btn" id="btnThumbView" type="button">썸네일 보기</button>
+    </div>
+    <button class="save-btn" id="btnExport" type="button">저장하기</button>
+  </div>
+
+  <div class="quick-bar">
+    <button class="bulk-btn" id="btnBulk" type="button">+ 사진·영상 여러 개 순서대로 채우기</button>
+    <button class="reset-btn" id="btnReset" type="button">초기화</button>
+  </div>
+
+  <div class="canvas-card" id="canvasCard">
+    <button class="card-title-btn" id="titleBtn" type="button"></button>
+    <div class="grid-3x3" id="grid"></div>
+  </div>
+
+  <div class="hint">
+    영상 칸을 누르면 <strong>영상 속 원하는 장면</strong>이나 <strong>앨범 사진</strong>으로<br>
+    썸네일(첫 화면)을 지정할 수 있어요! 🎬🤍
+  </div>
+  <button class="exit-fs-btn" id="btnExitFs" type="button">편집 화면으로 돌아가기</button>
+</div>
+
+<input type="file" id="singleFileInput" accept="image/*,video/*">
+<input type="file" id="singleVideoInput" accept="video/*">
+<input type="file" id="bulkFileInput" accept="image/*,video/*" multiple>
+<input type="file" id="thumbFileInput" accept="image/*">
+
+<!-- Title Edit Modal -->
+<div class="modal-backdrop" id="titleBackdrop">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <h3 class="sheet-title">상단 문구 수정</h3>
+    <input class="text-input" id="titleInput" type="text" placeholder="예: my little boy baby ₊˚·₊♡ 👶🏻🍼🤍">
+    <div class="sheet-row">
+      <button class="sheet-btn" id="btnTitleCancel" type="button">취소</button>
+      <button class="sheet-btn primary" id="btnTitleSave" type="button">적용</button>
+    </div>
+  </div>
+</div>
+
+<!-- Slot Edit Modal -->
+<div class="modal-backdrop" id="slotBackdrop">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <h3 class="sheet-title" id="slotModalTitle">1번 칸 설정</h3>
+
+    <div class="field-label">주수 텍스트</div>
+    <input class="text-input" id="slotLabelInput" type="text" placeholder="예: 5w 또는 12w 3d">
+
+    <div id="videoThumbSection" style="display:none;">
+      <div class="field-label">영상 썸네일 지정</div>
+      <div class="thumb-box">
+        <div class="thumb-preview-row">
+          <div class="thumb-mini" id="thumbMiniPreview">미지정</div>
+          <div class="thumb-slider-wrap">
+            <input class="thumb-slider" id="thumbSlider" type="range" min="0" max="100" value="0">
+            <div class="thumb-time" id="thumbTimeText">슬라이더로 영상 장면 고르기</div>
+          </div>
+        </div>
+        <div class="sheet-row" style="margin-top:4px;">
+          <button class="sheet-btn" id="btnThumbAlbum" type="button">🖼️ 썸네일 사진 고르기</button>
+          <button class="sheet-btn" id="btnThumbClear" type="button">기본으로</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="field-label">화면 맞추기</div>
+    <div class="sheet-row">
+      <button class="sheet-btn" id="btnFitCover" type="button">꽉 채우기</button>
+      <button class="sheet-btn" id="btnFitContain" type="button">여백 없이 전체</button>
+    </div>
+
+    <div class="field-label">사진·영상 및 위치</div>
+    <div class="sheet-row">
+      <button class="sheet-btn primary" id="btnPickPhoto" type="button">🖼️ 사진 고르기</button>
+      <button class="sheet-btn primary" id="btnPickVideo" type="button">🎥 영상 고르기</button>
+    </div>
+    <div class="sheet-row">
+      <button class="sheet-btn" id="btnSlotPrev" type="button">← 이전 칸</button>
+      <button class="sheet-btn" id="btnSlotNext" type="button">다음 칸 →</button>
+    </div>
+    <div class="sheet-row">
+      <button class="sheet-btn danger" id="btnClearPhoto" type="button">이 칸 비우기</button>
+      <button class="sheet-btn" id="btnSlotDone" type="button">완료</button>
+    </div>
+  </div>
+</div>
+
+<!-- Export Choice / Result Modal -->
+<div class="modal-backdrop" id="exportBackdrop">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <h3 class="sheet-title" id="exportTitle">저장하기</h3>
+
+    <div id="exportChoiceBox" style="display:none;">
+      <div class="export-tip">어떤 형식으로 저장할까요?</div>
+      <div class="sheet-row">
+        <button class="sheet-btn primary" id="btnDoVideo" type="button">🎥 영상으로 저장 (10초)</button>
+        <button class="sheet-btn" id="btnDoImage" type="button">🖼️ 썸네일 이미지 저장</button>
+      </div>
+      <div class="sheet-row">
+        <button class="sheet-btn" id="btnDoFullscreen" type="button">🎬 전체화면 재생 (화면 녹화용)</button>
+        <button class="sheet-btn" id="btnChoiceCancel" type="button">취소</button>
+      </div>
+    </div>
+
+    <div id="exportProgressBox" class="progress-wrap" style="display:none;">
+      <div id="progressText" style="font-size:14px;font-weight:600;">영상 만드는 중... 0%</div>
+      <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFill"></div></div>
+      <div class="export-tip">잠시만 기다려 주세요 (약 5~10초 걸려요)</div>
+    </div>
+
+    <div id="exportResultBox" style="display:none;">
+      <img class="export-preview" id="exportImg" src="" alt="완성 이미지" style="display:none;">
+      <video class="export-preview" id="exportVideo" controls autoplay loop playsinline muted style="display:none;"></video>
+      <div class="export-tip" id="exportTip"></div>
+      <div class="sheet-row">
+        <button class="sheet-btn" id="btnExportClose" type="button">닫기</button>
+        <a class="sheet-btn primary" id="btnSendToChat" href="prompt:방금 만든 초음파 레이아웃 영상 파일로 보내줘" style="display:none;">💬 채팅방으로 받기</a>
+        <a class="sheet-btn primary" id="btnDownloadLink" download="ultrasound-layout.png">다운로드</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const CIRCLED = ["①","②","③","④","⑤","⑥","⑦","⑧","⑨"];
+  const DEFAULT_LABELS = ["5w","6w","8w","10w","12w","14w","19w","21w","28w"];
+  const DEFAULT_TITLE = "my little boy baby ₊˚·₊♡ 👶🏻🍼🤍";
+  const KEY_STATE = "us_layout_state_v1";
+  const SESSION_ID = (() => {
+    let s = localStorage.getItem("us_web_sid");
+    if (!s) { s = "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); localStorage.setItem("us_web_sid", s); }
+    return s;
+  })();
+
+  const videoUrlCache = {};
+  const videoBufferCache = {};
+
+  async function getVideoUrl(id) {
+    return videoUrlCache[id] || "";
+  }
+
+  async function clearAllVideos() {
+    Object.values(videoUrlCache).forEach(u => URL.revokeObjectURL(u));
+    for (const k of Object.keys(videoUrlCache)) delete videoUrlCache[k];
+    for (const k of Object.keys(videoBufferCache)) delete videoBufferCache[k];
+  }
+
+  let state = loadState();
+  let activeSlot = 0;
+  let thumbViewMode = false;
+  let resetArmed = false;
+  let scrubVideo = null;
+
+  const canvasCard = document.getElementById("canvasCard");
+  const titleBtn = document.getElementById("titleBtn");
+  const gridEl = document.getElementById("grid");
+  const btnRatioFeed = document.getElementById("btnRatioFeed");
+  const btnRatioStory = document.getElementById("btnRatioStory");
+  const btnThumbView = document.getElementById("btnThumbView");
+  const btnExport = document.getElementById("btnExport");
+  const btnBulk = document.getElementById("btnBulk");
+  const btnReset = document.getElementById("btnReset");
+  const singleFileInput = document.getElementById("singleFileInput");
+  const singleVideoInput = document.getElementById("singleVideoInput");
+  const bulkFileInput = document.getElementById("bulkFileInput");
+  const thumbFileInput = document.getElementById("thumbFileInput");
+
+  const titleBackdrop = document.getElementById("titleBackdrop");
+  const titleInput = document.getElementById("titleInput");
+  const btnTitleCancel = document.getElementById("btnTitleCancel");
+  const btnTitleSave = document.getElementById("btnTitleSave");
+
+  const slotBackdrop = document.getElementById("slotBackdrop");
+  const slotModalTitle = document.getElementById("slotModalTitle");
+  const slotLabelInput = document.getElementById("slotLabelInput");
+  const videoThumbSection = document.getElementById("videoThumbSection");
+  const thumbMiniPreview = document.getElementById("thumbMiniPreview");
+  const thumbSlider = document.getElementById("thumbSlider");
+  const thumbTimeText = document.getElementById("thumbTimeText");
+  const btnThumbAlbum = document.getElementById("btnThumbAlbum");
+  const btnThumbClear = document.getElementById("btnThumbClear");
+  const btnFitCover = document.getElementById("btnFitCover");
+  const btnFitContain = document.getElementById("btnFitContain");
+  const btnPickPhoto = document.getElementById("btnPickPhoto");
+  const btnPickVideo = document.getElementById("btnPickVideo");
+  const btnSlotPrev = document.getElementById("btnSlotPrev");
+  const btnSlotNext = document.getElementById("btnSlotNext");
+  const btnClearPhoto = document.getElementById("btnClearPhoto");
+  const btnSlotDone = document.getElementById("btnSlotDone");
+
+  const exportBackdrop = document.getElementById("exportBackdrop");
+  const exportTitle = document.getElementById("exportTitle");
+  const exportChoiceBox = document.getElementById("exportChoiceBox");
+  const exportProgressBox = document.getElementById("exportProgressBox");
+  const exportResultBox = document.getElementById("exportResultBox");
+  const btnDoVideo = document.getElementById("btnDoVideo");
+  const btnDoImage = document.getElementById("btnDoImage");
+  const btnDoFullscreen = document.getElementById("btnDoFullscreen");
+  const btnChoiceCancel = document.getElementById("btnChoiceCancel");
+  const progressText = document.getElementById("progressText");
+  const progressFill = document.getElementById("progressFill");
+  const exportImg = document.getElementById("exportImg");
+  const exportVideo = document.getElementById("exportVideo");
+  const exportTip = document.getElementById("exportTip");
+  const btnExportClose = document.getElementById("btnExportClose");
+  const btnSendToChat = { style: {} };
+  const btnDownloadLink = document.getElementById("btnDownloadLink");
+  const btnExitFs = document.getElementById("btnExitFs");
+  const appEl = document.querySelector(".app");
+
+  function defaultState() {
+    return {
+      title: DEFAULT_TITLE,
+      ratio: "4:5",
+      slots: DEFAULT_LABELS.map(label => ({ label, img: "", videoId: "", thumbImg: "", fit: "cover" }))
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(KEY_STATE);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.slots) || parsed.slots.length !== 9) return defaultState();
+      parsed.slots = parsed.slots.map(s => ({
+        label: s.label || "",
+        img: s.img || "",
+        videoId: s.videoId || "",
+        thumbImg: s.thumbImg || "",
+        fit: s.fit || "cover"
+      }));
+      return parsed;
+    } catch { return defaultState(); }
+  }
+
+  function saveState() {
+    try { localStorage.setItem(KEY_STATE, JSON.stringify(state)); } catch {}
+  }
+
+  function resizeImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const MAX = 900;
+          let w = img.width, h = img.height;
+          if (w > MAX || h > MAX) {
+            if (w >= h) { h = Math.round(h * MAX / w); w = MAX; }
+            else { w = Math.round(w * MAX / h); h = MAX; }
+          }
+          const c = document.createElement("canvas");
+          c.width = w; c.height = h;
+          c.getContext("2d").drawImage(img, 0, 0, w, h);
+          resolve(c.toDataURL("image/jpeg", 0.88));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function captureVideoFrame(videoEl) {
+    const w = videoEl.videoWidth || 640;
+    const h = videoEl.videoHeight || 480;
+    const scale = Math.min(1, 720 / Math.max(w, h));
+    const c = document.createElement("canvas");
+    c.width = Math.round(w * scale);
+    c.height = Math.round(h * scale);
+    c.getContext("2d").drawImage(videoEl, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.86);
+  }
+
+  async function setSlotMedia(idx, file, forceVideo) {
+    const isVideo = forceVideo || (file.type && file.type.startsWith("video/")) || /\.(mp4|mov|m4v|webm|3gp|avi|mkv)$/i.test(file.name || "");
+    if (isVideo) {
+      const vid = "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
+      const url = URL.createObjectURL(file);
+      videoUrlCache[vid] = url;
+      state.slots[idx].videoId = vid;
+      state.slots[idx].img = "";
+      state.slots[idx].thumbImg = "";
+
+      try {
+        videoBufferCache[vid] = await file.arrayBuffer();
+      } catch (e) {
+        console.warn("arrayBuffer failed", e);
+      }
+
+      // Auto-extract first frame as default thumbnail
+      try {
+        const v = document.createElement("video");
+        v.muted = true;
+        v.defaultMuted = true;
+        v.playsInline = true;
+        v.setAttribute("playsinline", "");
+        v.src = url;
+        await new Promise(res => {
+          v.onloadeddata = () => { try { v.currentTime = 0.05; } catch { res(); } };
+          v.onseeked = res;
+          v.onerror = res;
+          setTimeout(res, 1500);
+        });
+        if (v.videoWidth > 0) state.slots[idx].thumbImg = captureVideoFrame(v);
+      } catch {}
+    } else {
+      const dataUrl = await resizeImage(file);
+      state.slots[idx].img = dataUrl;
+      state.slots[idx].videoId = "";
+      state.slots[idx].thumbImg = "";
+    }
+  }
+
+  async function render() {
+    canvasCard.classList.toggle("ratio-story", state.ratio === "9:16");
+    btnRatioFeed.classList.toggle("active", state.ratio === "4:5");
+    btnRatioStory.classList.toggle("active", state.ratio === "9:16");
+    btnThumbView.classList.toggle("active", thumbViewMode);
+    titleBtn.textContent = state.title || "문구 입력하기";
+
+    if (!resetArmed) btnReset.textContent = "초기화";
+
+    gridEl.innerHTML = "";
+    for (let idx = 0; idx < 9; idx++) {
+      const slot = state.slots[idx];
+      const wrap = document.createElement("div");
+      wrap.className = "slot-wrap";
+
+      const box = document.createElement("div");
+      box.className = "slot-box";
+
+      if (slot.videoId) {
+        const badge = document.createElement("span");
+        badge.className = "slot-badge";
+        badge.textContent = thumbViewMode ? "🎥 썸네일" : "🎥";
+        box.appendChild(badge);
+      }
+
+      if (slot.videoId && thumbViewMode && slot.thumbImg) {
+        const im = document.createElement("img");
+        im.src = slot.thumbImg;
+        im.alt = slot.label || (idx + 1) + "번 썸네일";
+        im.style.objectFit = slot.fit === "contain" ? "contain" : "cover";
+        box.appendChild(im);
+      } else if (slot.videoId) {
+        const v = document.createElement("video");
+        v.muted = true;
+        v.defaultMuted = true;
+        v.loop = true;
+        v.autoplay = true;
+        v.playsInline = true;
+        v.setAttribute("playsinline", "");
+        v.setAttribute("webkit-playsinline", "");
+        v.setAttribute("muted", "");
+        v.setAttribute("autoplay", "");
+        v.setAttribute("loop", "");
+        if (slot.thumbImg) v.poster = slot.thumbImg;
+        v.style.objectFit = slot.fit === "contain" ? "contain" : "cover";
+        getVideoUrl(slot.videoId).then(url => {
+          if (url) {
+            v.src = url;
+            v.load();
+            v.play().catch(() => {});
+          }
+        });
+        box.appendChild(v);
+      } else if (slot.img) {
+        const im = document.createElement("img");
+        im.src = slot.img;
+        im.alt = slot.label || (idx + 1) + "번 초음파";
+        im.style.objectFit = slot.fit === "contain" ? "contain" : "cover";
+        box.appendChild(im);
+      } else {
+        const num = document.createElement("span");
+        num.className = "slot-num";
+        num.textContent = CIRCLED[idx];
+        box.appendChild(num);
+      }
+
+      box.addEventListener("click", () => {
+        if (!slot.img && !slot.videoId) {
+          activeSlot = idx;
+          singleFileInput.click();
+        } else {
+          openSlotSheet(idx);
+        }
+      });
+
+      const lbl = document.createElement("div");
+      lbl.className = "slot-label";
+      lbl.textContent = slot.label || "";
+      lbl.addEventListener("click", () => openSlotSheet(idx));
+
+      wrap.appendChild(box);
+      wrap.appendChild(lbl);
+      gridEl.appendChild(wrap);
+    }
+  }
+
+  function updateThumbMini(slot) {
+    thumbMiniPreview.innerHTML = "";
+    if (slot.thumbImg) {
+      const im = document.createElement("img");
+      im.src = slot.thumbImg;
+      thumbMiniPreview.appendChild(im);
+    } else {
+      thumbMiniPreview.textContent = "미지정";
+    }
+  }
+
+  async function openSlotSheet(idx) {
+    activeSlot = idx;
+    const slot = state.slots[idx];
+    slotModalTitle.textContent = (idx + 1) + "번 칸 설정" + (slot.videoId ? " (🎥 영상)" : "");
+    slotLabelInput.value = slot.label || "";
+    btnFitCover.classList.toggle("active", slot.fit !== "contain");
+    btnFitContain.classList.toggle("active", slot.fit === "contain");
+    btnSlotPrev.disabled = idx === 0;
+    btnSlotNext.disabled = idx === 8;
+    btnClearPhoto.disabled = !slot.img && !slot.videoId;
+
+    if (slot.videoId) {
+      btnPickPhoto.textContent = "사진으로 바꾸기 (영상 삭제)";
+      btnPickPhoto.classList.remove("primary");
+      btnPickVideo.textContent = "🎥 다른 영상 고르기";
+      videoThumbSection.style.display = "block";
+      updateThumbMini(slot);
+      thumbSlider.value = 0;
+      thumbTimeText.textContent = "슬라이더로 영상 장면 고르기";
+    } else {
+      btnPickPhoto.textContent = "🖼️ 사진 고르기";
+      btnPickPhoto.classList.add("primary");
+      btnPickVideo.textContent = "🎥 영상 고르기";
+      videoThumbSection.style.display = "none";
+      scrubVideo = null;
+    }
+
+    // Open immediately without waiting for IndexedDB
+    slotBackdrop.classList.add("open");
+
+    if (slot.videoId) {
+      const url = await getVideoUrl(slot.videoId);
+      if (url && activeSlot === idx) {
+        scrubVideo = document.createElement("video");
+        scrubVideo.muted = true;
+        scrubVideo.playsInline = true;
+        scrubVideo.setAttribute("playsinline", "");
+        scrubVideo.src = url;
+        scrubVideo.onloadedmetadata = () => {
+          thumbSlider.max = Math.max(1, Math.round((scrubVideo.duration || 5) * 10));
+        };
+      }
+    }
+  }
+
+  thumbSlider.addEventListener("input", () => {
+    if (!scrubVideo || !scrubVideo.duration) return;
+    const t = Number(thumbSlider.value) / 10;
+    thumbTimeText.textContent = t.toFixed(1) + "초 장면 선택됨";
+    scrubVideo.currentTime = Math.min(scrubVideo.duration - 0.05, t);
+    scrubVideo.onseeked = () => {
+      try {
+        const frame = captureVideoFrame(scrubVideo);
+        state.slots[activeSlot].thumbImg = frame;
+        saveState();
+        updateThumbMini(state.slots[activeSlot]);
+        if (thumbViewMode) render();
+      } catch {}
+    };
+  });
+
+  btnThumbAlbum.addEventListener("click", () => thumbFileInput.click());
+  thumbFileInput.addEventListener("change", async (e) => {
+    const f = (e.target.files || [])[0];
+    if (!f) return;
+    try {
+      state.slots[activeSlot].thumbImg = await resizeImage(f);
+      saveState();
+      updateThumbMini(state.slots[activeSlot]);
+      if (thumbViewMode) render();
+    } catch {}
+    thumbFileInput.value = "";
+  });
+
+  btnThumbClear.addEventListener("click", () => {
+    state.slots[activeSlot].thumbImg = "";
+    saveState();
+    updateThumbMini(state.slots[activeSlot]);
+    if (thumbViewMode) render();
+  });
+
+  btnRatioFeed.addEventListener("click", () => { state.ratio = "4:5"; saveState(); render(); });
+  btnRatioStory.addEventListener("click", () => { state.ratio = "9:16"; saveState(); render(); });
+  btnThumbView.addEventListener("click", () => { thumbViewMode = !thumbViewMode; render(); });
+
+  titleBtn.addEventListener("click", () => {
+    titleInput.value = state.title;
+    titleBackdrop.classList.add("open");
+    setTimeout(() => titleInput.focus(), 60);
+  });
+  btnTitleCancel.addEventListener("click", () => titleBackdrop.classList.remove("open"));
+  btnTitleSave.addEventListener("click", () => {
+    state.title = titleInput.value.trim() || DEFAULT_TITLE;
+    saveState();
+    titleBackdrop.classList.remove("open");
+    render();
+  });
+  titleBackdrop.addEventListener("click", (e) => { if (e.target === titleBackdrop) titleBackdrop.classList.remove("open"); });
+
+  singleFileInput.addEventListener("change", async (e) => {
+    const f = (e.target.files || [])[0];
+    if (!f) return;
+    try {
+      await setSlotMedia(activeSlot, f, false);
+      saveState();
+      render();
+    } catch {}
+    singleFileInput.value = "";
+  });
+
+  singleVideoInput.addEventListener("change", async (e) => {
+    const f = (e.target.files || [])[0];
+    if (!f) return;
+    try {
+      await setSlotMedia(activeSlot, f, true);
+      saveState();
+      render();
+    } catch {}
+    singleVideoInput.value = "";
+  });
+
+  btnBulk.addEventListener("click", () => bulkFileInput.click());
+  bulkFileInput.addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    let cursor = state.slots.findIndex(s => !s.img && !s.videoId);
+    if (cursor < 0) cursor = 0;
+    for (const f of files) {
+      if (cursor >= 9) break;
+      try {
+        await setSlotMedia(cursor, f);
+        cursor++;
+      } catch {}
+    }
+    saveState();
+    bulkFileInput.value = "";
+    render();
+  });
+
+  btnReset.addEventListener("click", async () => {
+    if (!resetArmed) {
+      resetArmed = true;
+      btnReset.textContent = "한 번 더 누르면 초기화";
+      setTimeout(() => { resetArmed = false; render(); }, 2800);
+      return;
+    }
+    await clearAllVideos();
+    state = defaultState();
+    saveState();
+    resetArmed = false;
+    render();
+  });
+
+  slotLabelInput.addEventListener("input", () => {
+    state.slots[activeSlot].label = slotLabelInput.value;
+    saveState();
+    render();
+  });
+  btnFitCover.addEventListener("click", () => {
+    state.slots[activeSlot].fit = "cover";
+    saveState();
+    openSlotSheet(activeSlot);
+    render();
+  });
+  btnFitContain.addEventListener("click", () => {
+    state.slots[activeSlot].fit = "contain";
+    saveState();
+    openSlotSheet(activeSlot);
+    render();
+  });
+  btnPickPhoto.addEventListener("click", () => {
+    slotBackdrop.classList.remove("open");
+    singleFileInput.click();
+  });
+  btnPickVideo.addEventListener("click", () => {
+    slotBackdrop.classList.remove("open");
+    singleVideoInput.click();
+  });
+  btnSlotPrev.addEventListener("click", () => {
+    if (activeSlot > 0) {
+      [state.slots[activeSlot], state.slots[activeSlot - 1]] = [state.slots[activeSlot - 1], state.slots[activeSlot]];
+      saveState(); render(); openSlotSheet(activeSlot - 1);
+    }
+  });
+  btnSlotNext.addEventListener("click", () => {
+    if (activeSlot < 8) {
+      [state.slots[activeSlot], state.slots[activeSlot + 1]] = [state.slots[activeSlot + 1], state.slots[activeSlot]];
+      saveState(); render(); openSlotSheet(activeSlot + 1);
+    }
+  });
+  btnClearPhoto.addEventListener("click", () => {
+    state.slots[activeSlot].img = "";
+    state.slots[activeSlot].videoId = "";
+    state.slots[activeSlot].thumbImg = "";
+    saveState();
+    slotBackdrop.classList.remove("open");
+    render();
+  });
+  btnSlotDone.addEventListener("click", () => slotBackdrop.classList.remove("open"));
+  slotBackdrop.addEventListener("click", (e) => { if (e.target === slotBackdrop) slotBackdrop.classList.remove("open"); });
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const im = new Image();
+      const t = setTimeout(() => reject(new Error("img timeout")), 1500);
+      im.onload = () => { clearTimeout(t); resolve(im); };
+      im.onerror = (e) => { clearTimeout(t); reject(e); };
+      im.src = src;
+    });
+  }
+
+  function drawMediaInBox(ctx, el, ew, eh, x, y, boxW, boxH, fit) {
+    if (!ew || !eh) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, boxW, boxH);
+    ctx.clip();
+    const ir = ew / eh;
+    const br = boxW / boxH;
+    let dw, dh, dx, dy;
+    if (fit === "contain") {
+      if (ir > br) { dw = boxW; dh = boxW / ir; dx = x; dy = y + (boxH - dh) / 2; }
+      else { dh = boxH; dw = boxH * ir; dx = x + (boxW - dw) / 2; dy = y; }
+    } else {
+      if (ir > br) { dh = boxH; dw = boxH * ir; dx = x + (boxW - dw) / 2; dy = y; }
+      else { dw = boxW; dh = boxW / ir; dx = x; dy = y + (boxH - dh) / 2; }
+    }
+    ctx.drawImage(el, dx, dy, dw, dh);
+    ctx.restore();
+  }
+
+  async function prepareSources() {
+    const gridBoxes = Array.from(gridEl.querySelectorAll(".slot-box"));
+    const sources = [];
+    for (let i = 0; i < 9; i++) {
+      const s = state.slots[i];
+      let thumbEl = null;
+      if (s.thumbImg) {
+        try { thumbEl = await loadImage(s.thumbImg); } catch {}
+      }
+      if (s.videoId) {
+        // Prefer the live <video> already playing in the DOM so iOS WebKit keeps decoding frames
+        const liveVideo = gridBoxes[i] ? gridBoxes[i].querySelector("video") : null;
+        if (liveVideo && liveVideo.readyState >= 2) {
+          liveVideo.play().catch(() => {});
+          sources.push({ type: "video", el: liveVideo, thumbEl, fit: s.fit, label: s.label });
+          continue;
+        }
+        const url = await getVideoUrl(s.videoId);
+        if (url) {
+          const v = document.createElement("video");
+          v.src = url;
+          v.muted = true;
+          v.loop = true;
+          v.playsInline = true;
+          v.setAttribute("playsinline", "");
+          v.style.cssText = "position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;";
+          document.body.appendChild(v);
+          await new Promise(res => {
+            if (v.readyState >= 2) return res();
+            v.onloadeddata = res;
+            v.onerror = res;
+            setTimeout(res, 1500);
+          });
+          await v.play().catch(() => {});
+          sources.push({ type: "video", el: v, tempDom: true, thumbEl, fit: s.fit, label: s.label });
+          continue;
+        }
+        if (thumbEl) {
+          sources.push({ type: "video", el: null, thumbEl, fit: s.fit, label: s.label });
+          continue;
+        }
+        try {
+          const serverThumb = await loadImage(`api/slot_thumb?sid=${encodeURIComponent(SESSION_ID)}&target=${encodeURIComponent("slot_" + i + ".mp4")}`);
+          sources.push({ type: "video", el: null, thumbEl: serverThumb, fit: s.fit, label: s.label });
+          continue;
+        } catch {}
+      }
+      if (s.img) {
+        try {
+          const im = await loadImage(s.img);
+          sources.push({ type: "image", el: im, thumbEl: null, fit: s.fit, label: s.label });
+          continue;
+        } catch {}
+      }
+      sources.push({ type: "empty", el: null, thumbEl: null, fit: "cover", label: s.label });
+    }
+    return sources;
+  }
+
+  function drawFrame(ctx, W, H, sources, useThumbOnly) {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+
+    const sc = W / 1080;
+    const padX = Math.round(76 * sc);
+    const gapX = Math.round(32 * sc);
+    const gapY = Math.round(48 * sc);
+    const boxW = Math.floor((W - padX * 2 - gapX * 2) / 3);
+    const boxH = Math.floor(boxW * 3 / 4);
+    const labelH = Math.round(38 * sc);
+    const gridH = boxH * 3 + labelH * 3 + gapY * 2;
+    const titleBlockH = Math.round(88 * sc);
+    const startY = Math.round((H - (titleBlockH + gridH)) / 2);
+
+    const titleStr = (state.title || "").trim();
+    ctx.fillStyle = "#3f3f46";
+    ctx.font = `500 ${Math.round(32 * sc)}px -apple-system, BlinkMacSystemFont, Pretendard, sans-serif`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const tw = ctx.measureText(titleStr).width;
+    ctx.fillText(titleStr, Math.max(padX, (W - tw) / 2), startY + Math.round(24 * sc));
+
+    const gridTop = startY + titleBlockH;
+    for (let i = 0; i < 9; i++) {
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      const x = padX + col * (boxW + gapX);
+      const y = gridTop + row * (boxH + labelH + gapY);
+      const src = sources[i];
+
+      ctx.fillStyle = "#0a0a0a";
+      ctx.fillRect(x, y, boxW, boxH);
+
+      if (src.type === "video") {
+        if (src.thumbEl && (useThumbOnly || !src.el || !src.el.videoWidth)) {
+          drawMediaInBox(ctx, src.thumbEl, src.thumbEl.width, src.thumbEl.height, x, y, boxW, boxH, src.fit);
+        } else if (src.el && src.el.videoWidth) {
+          drawMediaInBox(ctx, src.el, src.el.videoWidth, src.el.videoHeight, x, y, boxW, boxH, src.fit);
+        } else {
+          ctx.fillStyle = "rgba(255,255,255,0.72)";
+          ctx.font = `500 ${Math.round(30 * sc)}px Pretendard, -apple-system, BlinkMacSystemFont, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(CIRCLED[i], x + boxW / 2, y + boxH / 2);
+        }
+      } else if (src.type === "image") {
+        drawMediaInBox(ctx, src.el, src.el.width, src.el.height, x, y, boxW, boxH, src.fit);
+      } else {
+        ctx.fillStyle = "rgba(255,255,255,0.72)";
+        ctx.font = `500 ${Math.round(30 * sc)}px Pretendard, -apple-system, BlinkMacSystemFont, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(CIRCLED[i], x + boxW / 2, y + boxH / 2);
+      }
+
+      ctx.fillStyle = "#52525b";
+      ctx.font = `500 ${Math.round(24 * sc)}px Pretendard, -apple-system, BlinkMacSystemFont, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(src.label || "", x + boxW / 2, y + boxH + Math.round(12 * sc));
+    }
+  }
+
+  function showExportPanel(mode) {
+    exportChoiceBox.style.display = mode === "choice" ? "block" : "none";
+    exportProgressBox.style.display = mode === "progress" ? "block" : "none";
+    exportResultBox.style.display = mode === "result" ? "block" : "none";
+    exportBackdrop.classList.add("open");
+  }
+
+  async function exportAsImage() {
+    const W = 1080;
+    const H = state.ratio === "9:16" ? 1920 : 1350;
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const ctx = c.getContext("2d");
+    const sources = await prepareSources();
+    drawFrame(ctx, W, H, sources, true);
+    const url = c.toDataURL("image/png");
+    exportTitle.textContent = "완성된 초음파 이미지";
+    exportImg.src = url;
+    exportImg.style.display = "block";
+    exportVideo.style.display = "none";
+    exportTip.innerHTML = "아래 <strong>다운로드</strong>를 누르거나, 위 이미지를 <strong>길게 눌러 사진첩에 저장</strong>하세요!";
+    btnSendToChat.style.display = "none";
+    btnDownloadLink.style.display = "";
+    btnDownloadLink.onclick = null;
+    btnDownloadLink.textContent = "다운로드";
+    btnDownloadLink.href = url;
+    btnDownloadLink.download = "ultrasound-layout.png";
+    showExportPanel("result");
+  }
+
+  async function uploadBufferToBackend(ab, target, extraBody) {
+    const bytes = new Uint8Array(ab);
+    const CHUNK_BYTES = 160 * 1024;
+    const total = Math.max(1, Math.ceil(bytes.length / CHUNK_BYTES));
+    const uid = "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+    async function sendChunk(idx) {
+      const slice = bytes.subarray(idx * CHUNK_BYTES, (idx + 1) * CHUNK_BYTES);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const r = await fetch(`api/chunk?sid=${encodeURIComponent(SESSION_ID)}&upload_id=${encodeURIComponent(uid)}&index=${idx}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: slice
+          });
+          if (r.ok) return;
+        } catch {}
+        await new Promise(res => setTimeout(res, 250 * (attempt + 1)));
+      }
+      throw new Error("네트워크 오류로 업로드가 멈췄어요");
+    }
+
+    for (let i = 0; i < total; i += 6) {
+      const batch = [];
+      for (let j = i; j < Math.min(i + 6, total); j++) {
+        batch.push(sendChunk(j));
+      }
+      await Promise.all(batch);
+    }
+    const finRes = await fetch("api/finish_file", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({ sid: SESSION_ID, upload_id: uid, total, target }, extraBody || {}))
+    });
+    const finJson = await finRes.json();
+    if (!finJson || !finJson.ok) throw new Error(finJson && finJson.error ? finJson.error : "finish_file");
+  }
+
+  async function getVideoArrayBuffer(id) {
+    if (videoBufferCache[id]) return videoBufferCache[id];
+    if (videoUrlCache[id]) {
+      try {
+        const r = await fetch(videoUrlCache[id]);
+        if (r.ok) {
+          const ab = await r.arrayBuffer();
+          videoBufferCache[id] = ab;
+          return ab;
+        }
+      } catch {}
+    }
+    return null;
+  }
+
+  async function exportAsVideo() {
+    const W = 1080;
+    const H = state.ratio === "9:16" ? 1920 : 1350;
+    const sc = W / 1080;
+    const padX = Math.round(76 * sc);
+    const gapX = Math.round(32 * sc);
+    const gapY = Math.round(48 * sc);
+    const boxW = Math.floor((W - padX * 2 - gapX * 2) / 3);
+    const boxH = Math.floor(boxW * 3 / 4);
+    const labelH = Math.round(38 * sc);
+    const gridH = boxH * 3 + labelH * 3 + gapY * 2;
+    const titleBlockH = Math.round(88 * sc);
+    const startY = Math.round((H - (titleBlockH + gridH)) / 2);
+    const gridTop = startY + titleBlockH;
+
+    exportTitle.textContent = "영상 만드는 중";
+    progressFill.style.width = "5%";
+    progressText.textContent = "레이아웃 & 썸네일 준비 중... 5%";
+    showExportPanel("progress");
+
+    try {
+      // 1. Render crisp cover.png (includes title, labels, photos, and chosen video thumbnails)
+      const c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const ctx = c.getContext("2d");
+      const sources = await prepareSources();
+      drawFrame(ctx, W, H, sources, true);
+      sources.forEach(s => { if (s.tempDom && s.el) s.el.remove(); });
+      const coverBlob = await new Promise(res => c.toBlob(res, "image/png"));
+      const coverAb = await coverBlob.arrayBuffer();
+      progressFill.style.width = "15%";
+      progressText.textContent = "배경·썸네일 업로드 중... 15%";
+      await uploadBufferToBackend(coverAb, "cover.png", { is_video: false });
+
+      // 2. Upload each video slot
+      const videoSlots = [];
+      for (let i = 0; i < 9; i++) {
+        if (state.slots[i].videoId) videoSlots.push(i);
+      }
+
+      const renderSlots = [];
+      for (let vi = 0; vi < videoSlots.length; vi++) {
+        const idx = videoSlots[vi];
+        const slot = state.slots[idx];
+        const pct = 20 + Math.round((vi / Math.max(1, videoSlots.length)) * 60);
+        progressFill.style.width = pct + "%";
+        progressText.textContent = `영상 ${vi + 1}/${videoSlots.length} 업로드 중... ${pct}%`;
+
+        const col = idx % 3;
+        const row = Math.floor(idx / 3);
+        const x = padX + col * (boxW + gapX);
+        const y = gridTop + row * (boxH + labelH + gapY);
+        const target = `slot_${idx}.mp4`;
+
+        const ab = await getVideoArrayBuffer(slot.videoId);
+        if (ab) {
+          await uploadBufferToBackend(ab, target, {
+            is_video: true,
+            box_w: boxW,
+            box_h: boxH,
+            fit: slot.fit
+          });
+          renderSlots.push({ target, x, y });
+        } else {
+          const chk = await fetch(`api/has_media?sid=${encodeURIComponent(SESSION_ID)}&target=${encodeURIComponent(target)}`).then(r => r.json()).catch(() => ({}));
+          if (chk && chk.exists) {
+            renderSlots.push({ target, x, y });
+          } else {
+            throw new Error("영상 파일을 다시 선택해 주세요 (" + (idx + 1) + "번 칸)");
+          }
+        }
+      }
+
+      progressFill.style.width = "85%";
+      progressText.textContent = "서버에서 초음파 영상 합성 중... 85%";
+      const rRes = await fetch("api/render_video", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sid: SESSION_ID, width: W, height: H, box_w: boxW, box_h: boxH, slots: renderSlots })
+      });
+      const rJson = await rRes.json();
+      if (!rJson || !rJson.ok) throw new Error(rJson && rJson.error ? rJson.error : "render_failed");
+
+      progressFill.style.width = "100%";
+      progressText.textContent = "완성! 100%";
+
+      const ts = Date.now();
+      exportTitle.textContent = "완성된 초음파 영상";
+      exportImg.style.display = "none";
+      exportVideo.src = `api/video/${encodeURIComponent(SESSION_ID)}?t=${ts}`;
+      exportVideo.style.display = "block";
+      exportTip.innerHTML = "초음파 영상이 완성됐어요! 🎉<br>아래 <strong>영상 다운로드</strong>를 누르면 .mp4 파일로 저장됩니다.";
+      btnDownloadLink.style.display = "";
+      btnDownloadLink.onclick = null;
+      btnDownloadLink.textContent = "영상 다운로드 (.mp4)";
+      btnDownloadLink.href = `api/download/${encodeURIComponent(SESSION_ID)}?t=${ts}`;
+      btnDownloadLink.download = "ultrasound-layout.mp4";
+      showExportPanel("result");
+    } catch (err) {
+      exportTitle.textContent = "영상 만들기 오류";
+      exportImg.style.display = "none";
+      exportVideo.style.display = "none";
+      exportTip.innerHTML = "영상 합성 중 오류가 발생했어요 (" + (err && err.message ? err.message : "unknown") + ").<br>잠시 후 다시 시도해 주세요!";
+      btnSendToChat.style.display = "none";
+      btnDownloadLink.style.display = "none";
+      showExportPanel("result");
+    }
+  }
+
+  btnExport.addEventListener("click", () => {
+    exportTitle.textContent = "저장 방식 선택";
+    showExportPanel("choice");
+  });
+
+  btnDoVideo.addEventListener("click", exportAsVideo);
+  btnDoImage.addEventListener("click", exportAsImage);
+  btnDoFullscreen.addEventListener("click", () => {
+    exportBackdrop.classList.remove("open");
+    appEl.classList.add("fullscreen-record");
+  });
+  btnExitFs.addEventListener("click", () => appEl.classList.remove("fullscreen-record"));
+  btnChoiceCancel.addEventListener("click", () => exportBackdrop.classList.remove("open"));
+  btnExportClose.addEventListener("click", () => {
+    exportVideo.pause();
+    exportBackdrop.classList.remove("open");
+  });
+  exportBackdrop.addEventListener("click", (e) => {
+    if (e.target === exportBackdrop && exportProgressBox.style.display === "none") {
+      exportVideo.pause();
+      exportBackdrop.classList.remove("open");
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

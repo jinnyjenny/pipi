@@ -1,0 +1,241 @@
+import base64
+import os
+import re
+import shutil
+import subprocess
+import time
+from flask import Flask, Response, jsonify, request, send_file, send_from_directory
+
+app = Flask(__name__)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+JOBS_DIR = os.path.join(BASE_DIR, "jobs")
+os.makedirs(JOBS_DIR, exist_ok=True)
+
+
+def clean_id(val, default=""):
+    s = re.sub(r"[^a-zA-Z0-9_-]", "", str(val or ""))
+    return s[:64] if s else default
+
+
+def clean_target(val):
+    return re.sub(r"[^a-zA-Z0-9_.-]", "", str(val or ""))
+
+
+def get_job_dir(sid):
+    d = os.path.join(JOBS_DIR, clean_id(sid, "default"))
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def cleanup_old_jobs(max_age_sec=7200):
+    now = time.time()
+    try:
+        for name in os.listdir(JOBS_DIR):
+            p = os.path.join(JOBS_DIR, name)
+            if os.path.isdir(p) and (now - os.path.getmtime(p)) > max_age_sec:
+                shutil.rmtree(p, ignore_errors=True)
+    except OSError:
+        pass
+
+
+@app.get("/")
+def index():
+    return send_from_directory(BASE_DIR, "index.html")
+
+
+@app.get("/api/load")
+def load():
+    return jsonify(ok=True)
+
+
+@app.get("/api/has_media")
+def has_media():
+    sid = clean_id(request.args.get("sid"))
+    target = clean_target(request.args.get("target"))
+    if not sid or not target:
+        return jsonify(exists=False)
+    p = os.path.join(get_job_dir(sid), target)
+    return jsonify(exists=os.path.exists(p) and os.path.getsize(p) > 1000)
+
+
+@app.get("/api/slot_thumb")
+def slot_thumb():
+    sid = clean_id(request.args.get("sid"))
+    target = clean_target(request.args.get("target"))
+    if not sid or not target:
+        return ("", 404)
+    p = os.path.join(get_job_dir(sid), target)
+    if not os.path.exists(p) or os.path.getsize(p) <= 1000:
+        return ("", 404)
+    cmd = ["ffmpeg", "-y", "-ss", "0.1", "-i", p, "-vframes", "1", "-f", "image2pipe", "-vcodec", "png", "-"]
+    res = subprocess.run(cmd, capture_output=True)
+    if res.returncode != 0 or not res.stdout:
+        cmd2 = ["ffmpeg", "-y", "-i", p, "-vframes", "1", "-f", "image2pipe", "-vcodec", "png", "-"]
+        res = subprocess.run(cmd2, capture_output=True)
+    if res.returncode != 0 or not res.stdout:
+        return ("", 404)
+    return Response(res.stdout, mimetype="image/png")
+
+
+@app.post("/api/chunk")
+def upload_chunk():
+    sid = clean_id(request.args.get("sid"))
+    uid = clean_id(request.args.get("upload_id"))
+    idx_arg = request.args.get("index", None)
+    if sid and uid and idx_arg is not None:
+        idx = int(idx_arg)
+        raw = request.get_data()
+    else:
+        body = request.get_json(silent=True) or {}
+        sid = clean_id(body.get("sid"))
+        uid = clean_id(body.get("upload_id"))
+        idx = int(body.get("index", -1))
+        b64 = str(body.get("data", ""))
+        raw = base64.b64decode(b64) if b64 else b""
+    if not sid or not uid or idx < 0 or not raw:
+        return jsonify(ok=False, error="invalid_params"), 400
+
+    chunk_dir = os.path.join(get_job_dir(sid), "chunks", uid)
+    os.makedirs(chunk_dir, exist_ok=True)
+    with open(os.path.join(chunk_dir, f"{idx:05d}.bin"), "wb") as f:
+        f.write(raw)
+    return jsonify(ok=True, index=idx, bytes=len(raw))
+
+
+@app.post("/api/finish_file")
+def finish_file():
+    body = request.get_json(silent=True) or {}
+    sid = clean_id(body.get("sid"))
+    uid = clean_id(body.get("upload_id"))
+    total = int(body.get("total", 0))
+    target = clean_target(body.get("target"))
+    is_video = bool(body.get("is_video", False))
+    box_w = int(body.get("box_w", 288))
+    box_h = int(body.get("box_h", 216))
+    fit = "contain" if body.get("fit") == "contain" else "cover"
+
+    if not sid or not uid or total <= 0 or not target:
+        return jsonify(ok=False, error="invalid_params"), 400
+
+    work_dir = get_job_dir(sid)
+    chunk_dir = os.path.join(work_dir, "chunks", uid)
+    raw_path = os.path.join(work_dir, f"raw_{target}")
+    final_path = os.path.join(work_dir, target)
+
+    with open(raw_path, "wb") as out:
+        for i in range(total):
+            p = os.path.join(chunk_dir, f"{i:05d}.bin")
+            if not os.path.exists(p):
+                return jsonify(ok=False, error=f"missing_chunk_{i}"), 400
+            with open(p, "rb") as cf:
+                out.write(cf.read())
+    shutil.rmtree(chunk_dir, ignore_errors=True)
+
+    if is_video:
+        if fit == "contain":
+            vf = (
+                f"scale={box_w}:{box_h}:force_original_aspect_ratio=decrease,"
+                f"pad={box_w}:{box_h}:(ow-iw)/2:(oh-ih)/2:color=0x0a0a0a,setsar=1"
+            )
+        else:
+            vf = (
+                f"scale={box_w}:{box_h}:force_original_aspect_ratio=increase,"
+                f"crop={box_w}:{box_h},setsar=1"
+            )
+        cmd = [
+            "ffmpeg", "-y", "-stream_loop", "-1", "-i", raw_path,
+            "-t", "10", "-r", "24", "-vf", vf,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
+            "-pix_fmt", "yuv420p", "-an", final_path
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        try:
+            os.remove(raw_path)
+        except OSError:
+            pass
+        if res.returncode != 0:
+            return jsonify(ok=False, error="ffmpeg_prep_failed", detail=res.stderr[-300:]), 500
+    else:
+        os.replace(raw_path, final_path)
+
+    return jsonify(ok=True, target=target)
+
+
+@app.post("/api/render_video")
+def render_video():
+    cleanup_old_jobs()
+    body = request.get_json(silent=True) or {}
+    sid = clean_id(body.get("sid"))
+    slots = body.get("slots", [])
+    W = int(body.get("width", 1080))
+    H = int(body.get("height", 1350))
+    box_w = int(body.get("box_w", 0))
+    box_h = int(body.get("box_h", 0))
+
+    if not sid:
+        return jsonify(ok=False, error="missing_sid"), 400
+
+    work_dir = get_job_dir(sid)
+    cover_path = os.path.join(work_dir, "cover.png")
+    out_path = os.path.join(work_dir, "export.mp4")
+
+    if not os.path.exists(cover_path):
+        return jsonify(ok=False, error="missing_cover"), 400
+
+    inputs = ["-loop", "1", "-t", "10", "-i", cover_path]
+    filter_parts = ["[0:v]fps=24,format=yuv420p[base0]"]
+    last_label = "base0"
+    in_idx = 1
+
+    for s in slots:
+        target = clean_target(s.get("target"))
+        vpath = os.path.join(work_dir, target)
+        if not target or not os.path.exists(vpath):
+            continue
+        x = int(s.get("x", 0))
+        y = int(s.get("y", 0))
+        inputs.extend(["-stream_loop", "-1", "-i", vpath])
+        out_label = f"base{in_idx}"
+        scale_f = f"scale={box_w}:{box_h}:flags=lanczos," if (box_w > 0 and box_h > 0) else ""
+        filter_parts.append(
+            f"[{in_idx}:v]{scale_f}setpts=PTS-STARTPTS+0.08/TB[v{in_idx}];"
+            f"[{last_label}][v{in_idx}]overlay=x={x}:y={y}:enable='gte(t,0.08)':shortest=1[{out_label}]"
+        )
+        last_label = out_label
+        in_idx += 1
+
+    cmd = [
+        "ffmpeg", "-y", *inputs,
+        "-filter_complex", ";".join(filter_parts),
+        "-map", f"[{last_label}]",
+        "-t", "10", "-r", "24",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+        "-an", out_path
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0 or not os.path.exists(out_path):
+        return jsonify(ok=False, error="ffmpeg_render_failed", detail=res.stderr[-400:]), 500
+
+    return jsonify(ok=True, size=os.path.getsize(out_path))
+
+
+@app.get("/api/video/<sid>")
+def serve_video(sid):
+    p = os.path.join(get_job_dir(sid), "export.mp4")
+    if not os.path.exists(p):
+        return ("Not found", 404)
+    return send_file(p, mimetype="video/mp4")
+
+
+@app.get("/api/download/<sid>")
+def download_video(sid):
+    p = os.path.join(get_job_dir(sid), "export.mp4")
+    if not os.path.exists(p):
+        return ("Not found", 404)
+    return send_file(p, mimetype="video/mp4", as_attachment=True, download_name="ultrasound-layout.mp4")
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 8080))
+    app.run(host="0.0.0.0", port=port)
