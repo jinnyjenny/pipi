@@ -1,9 +1,12 @@
 import base64
+import json
 import os
 import re
 import shutil
 import subprocess
+import threading
 import time
+import uuid
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
 app = Flask(__name__)
@@ -25,6 +28,43 @@ def get_job_dir(sid):
     d = os.path.join(JOBS_DIR, clean_id(sid, "default"))
     os.makedirs(d, exist_ok=True)
     return d
+
+
+def write_task_state(work_dir, task_id, data):
+    p = os.path.join(work_dir, f"task_{task_id}.json")
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, p)
+
+
+def start_bg_task(work_dir, fn):
+    task_id = uuid.uuid4().hex[:12]
+    write_task_state(work_dir, task_id, {"ok": True, "status": "running"})
+
+    def runner():
+        try:
+            result = fn()
+            write_task_state(work_dir, task_id, {"ok": True, "status": "done", **(result or {})})
+        except Exception as e:
+            write_task_state(work_dir, task_id, {"ok": False, "status": "error", "error": str(e)[:300]})
+
+    t = threading.Thread(target=runner, daemon=True)
+    t.start()
+    return task_id
+
+
+@app.get("/api/task/<sid>/<task_id>")
+def get_task(sid, task_id):
+    sid = clean_id(sid)
+    tid = clean_id(task_id)
+    if not sid or not tid:
+        return jsonify(ok=False, status="error", error="invalid_params"), 400
+    p = os.path.join(get_job_dir(sid), f"task_{tid}.json")
+    if not os.path.exists(p):
+        return jsonify(ok=False, status="error", error="task_not_found"), 404
+    with open(p, "r", encoding="utf-8") as f:
+        return jsonify(json.load(f))
 
 
 def cleanup_old_jobs(max_age_sec=7200):
@@ -143,18 +183,24 @@ def finish_file():
                 f"crop={box_w}:{box_h},setsar=1"
             )
         cmd = [
-            "ffmpeg", "-y", "-stream_loop", "-1", "-i", raw_path,
+            "ffmpeg", "-y", "-threads", "2", "-stream_loop", "-1", "-i", raw_path,
             "-t", "10", "-r", "24", "-vf", vf,
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
             "-pix_fmt", "yuv420p", "-an", final_path
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        try:
-            os.remove(raw_path)
-        except OSError:
-            pass
-        if res.returncode != 0:
-            return jsonify(ok=False, error="ffmpeg_prep_failed", detail=res.stderr[-300:]), 500
+
+        def prep_job():
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            try:
+                os.remove(raw_path)
+            except OSError:
+                pass
+            if res.returncode != 0:
+                raise RuntimeError("ffmpeg_prep_failed: " + res.stderr[-250:])
+            return {"target": target}
+
+        task_id = start_bg_task(work_dir, prep_job)
+        return jsonify(ok=True, pending=True, task_id=task_id)
     else:
         os.replace(raw_path, final_path)
 
@@ -205,19 +251,23 @@ def render_video():
         in_idx += 1
 
     cmd = [
-        "ffmpeg", "-y", *inputs,
+        "ffmpeg", "-y", "-threads", "2", *inputs,
         "-filter_complex", ";".join(filter_parts),
         "-map", f"[{last_label}]",
         "-t", "10", "-r", "24",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
         "-pix_fmt", "yuv420p", "-movflags", "+faststart",
         "-an", out_path
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    if res.returncode != 0 or not os.path.exists(out_path):
-        return jsonify(ok=False, error="ffmpeg_render_failed", detail=res.stderr[-400:]), 500
 
-    return jsonify(ok=True, size=os.path.getsize(out_path))
+    def render_job():
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0 or not os.path.exists(out_path):
+            raise RuntimeError("ffmpeg_render_failed: " + res.stderr[-250:])
+        return {"size": os.path.getsize(out_path)}
+
+    task_id = start_bg_task(work_dir, render_job)
+    return jsonify(ok=True, pending=True, task_id=task_id)
 
 
 @app.get("/api/video/<sid>")
