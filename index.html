@@ -1217,14 +1217,19 @@
     }
   }
 
-  async function waitForTaskIfPending(data) {
+  async function waitForTaskIfPending(data, label) {
     if (!data || !data.pending || !data.task_id) return data;
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 400; i++) {
       await new Promise(res => setTimeout(res, 1500));
       const r = await fetch(`api/task/${encodeURIComponent(SESSION_ID)}/${encodeURIComponent(data.task_id)}`);
       const j = await parseJsonSafe(r);
       if (j.status === "done") return j;
       if (j.status === "error") throw new Error(j.error || "작업 처리 중 오류");
+      if (j.status === "queued" && typeof j.ahead === "number" && j.ahead > 0) {
+        progressText.textContent = `대기열 순서 기다리는 중... (앞에 ${j.ahead}개 작업)`;
+      } else if (label) {
+        progressText.textContent = label;
+      }
     }
     throw new Error("처리 시간이 초과되었어요");
   }
@@ -1365,7 +1370,7 @@
       });
       const rJson = await parseJsonSafe(rRes);
       if (!rJson || !rJson.ok) throw new Error(rJson && rJson.error ? rJson.error : "render_failed");
-      await waitForTaskIfPending(rJson);
+      await waitForTaskIfPending(rJson, "서버에서 초음파 영상 합성 중... 85%");
 
       progressFill.style.width = "100%";
       progressText.textContent = "완성! 100%";

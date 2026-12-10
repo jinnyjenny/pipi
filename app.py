@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -38,19 +39,44 @@ def write_task_state(work_dir, task_id, data):
     os.replace(tmp, p)
 
 
-def start_bg_task(work_dir, fn):
-    task_id = uuid.uuid4().hex[:12]
-    write_task_state(work_dir, task_id, {"ok": True, "status": "running"})
+TASK_QUEUE = queue.Queue()
+QUEUE_LOCK = threading.Lock()
+QUEUE_ORDER = []
+CURRENT_TASK_ID = None
 
-    def runner():
+
+def _ffmpeg_worker():
+    global CURRENT_TASK_ID
+    while True:
+        task_id, work_dir, fn = TASK_QUEUE.get()
+        with QUEUE_LOCK:
+            if task_id in QUEUE_ORDER:
+                QUEUE_ORDER.remove(task_id)
+            CURRENT_TASK_ID = task_id
         try:
+            write_task_state(work_dir, task_id, {"ok": True, "status": "running"})
             result = fn()
             write_task_state(work_dir, task_id, {"ok": True, "status": "done", **(result or {})})
         except Exception as e:
             write_task_state(work_dir, task_id, {"ok": False, "status": "error", "error": str(e)[:300]})
+        finally:
+            with QUEUE_LOCK:
+                if CURRENT_TASK_ID == task_id:
+                    CURRENT_TASK_ID = None
+            TASK_QUEUE.task_done()
 
-    t = threading.Thread(target=runner, daemon=True)
-    t.start()
+
+_worker_thread = threading.Thread(target=_ffmpeg_worker, daemon=True)
+_worker_thread.start()
+
+
+def start_bg_task(work_dir, fn):
+    task_id = uuid.uuid4().hex[:12]
+    with QUEUE_LOCK:
+        QUEUE_ORDER.append(task_id)
+        ahead = (1 if CURRENT_TASK_ID else 0) + len(QUEUE_ORDER) - 1
+    write_task_state(work_dir, task_id, {"ok": True, "status": "queued", "ahead": ahead})
+    TASK_QUEUE.put((task_id, work_dir, fn))
     return task_id
 
 
@@ -64,7 +90,13 @@ def get_task(sid, task_id):
     if not os.path.exists(p):
         return jsonify(ok=False, status="error", error="task_not_found"), 404
     with open(p, "r", encoding="utf-8") as f:
-        return jsonify(json.load(f))
+        data = json.load(f)
+    if data.get("status") == "queued":
+        with QUEUE_LOCK:
+            idx = QUEUE_ORDER.index(tid) if tid in QUEUE_ORDER else 0
+            ahead = (1 if CURRENT_TASK_ID and CURRENT_TASK_ID != tid else 0) + idx
+        data["ahead"] = ahead
+    return jsonify(data)
 
 
 def cleanup_old_jobs(max_age_sec=7200):
