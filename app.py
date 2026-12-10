@@ -183,7 +183,7 @@ def finish_file():
                 f"crop={box_w}:{box_h},setsar=1"
             )
         cmd = [
-            "ffmpeg", "-y", "-threads", "2", "-stream_loop", "-1", "-i", raw_path,
+            "ffmpeg", "-y", "-threads", "1", "-stream_loop", "-1", "-i", raw_path,
             "-t", "10", "-r", "24", "-vf", vf,
             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
             "-pix_fmt", "yuv420p", "-an", final_path
@@ -228,42 +228,86 @@ def render_video():
     if not os.path.exists(cover_path):
         return jsonify(ok=False, error="missing_cover"), 400
 
-    inputs = ["-loop", "1", "-t", "10", "-i", cover_path]
-    filter_parts = ["[0:v]fps=24,format=yuv420p[base0]"]
-    last_label = "base0"
-    in_idx = 1
-
+    valid_slots = []
     for s in slots:
         target = clean_target(s.get("target"))
         vpath = os.path.join(work_dir, target)
         if not target or not os.path.exists(vpath):
             continue
-        x = int(s.get("x", 0))
-        y = int(s.get("y", 0))
-        inputs.extend(["-stream_loop", "-1", "-i", vpath])
-        out_label = f"base{in_idx}"
-        scale_f = f"scale={box_w}:{box_h}:flags=lanczos," if (box_w > 0 and box_h > 0) else ""
-        filter_parts.append(
-            f"[{in_idx}:v]{scale_f}setpts=PTS-STARTPTS+0.08/TB[v{in_idx}];"
-            f"[{last_label}][v{in_idx}]overlay=x={x}:y={y}:enable='gte(t,0.08)':shortest=1[{out_label}]"
-        )
-        last_label = out_label
-        in_idx += 1
+        valid_slots.append({
+            "vpath": vpath,
+            "x": int(s.get("x", 0)),
+            "y": int(s.get("y", 0)),
+        })
 
-    cmd = [
-        "ffmpeg", "-y", "-threads", "2", *inputs,
-        "-filter_complex", ";".join(filter_parts),
-        "-map", f"[{last_label}]",
-        "-t", "10", "-r", "24",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-        "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-        "-an", out_path
-    ]
+    def run_pass(base_is_image, base_path, batch, pass_out, is_final):
+        if base_is_image:
+            inputs = ["-loop", "1", "-t", "10", "-i", base_path]
+            filter_parts = ["[0:v]fps=24,format=yuv420p[base0]"]
+        else:
+            inputs = ["-i", base_path]
+            filter_parts = ["[0:v]setpts=PTS-STARTPTS[base0]"]
+
+        last_label = "base0"
+        in_idx = 1
+        for item in batch:
+            inputs.extend(["-stream_loop", "-1", "-i", item["vpath"]])
+            out_label = f"base{in_idx}"
+            scale_f = f"scale={box_w}:{box_h}:flags=lanczos," if (box_w > 0 and box_h > 0) else ""
+            filter_parts.append(
+                f"[{in_idx}:v]{scale_f}setpts=PTS-STARTPTS+0.08/TB[v{in_idx}];"
+                f"[{last_label}][v{in_idx}]overlay=x={item['x']}:y={item['y']}:enable='gte(t,0.08)':shortest=1[{out_label}]"
+            )
+            last_label = out_label
+            in_idx += 1
+
+        preset = "veryfast" if is_final else "ultrafast"
+        crf = "19" if is_final else "15"
+        extra = ["-movflags", "+faststart"] if is_final else []
+        cmd = [
+            "ffmpeg", "-y", "-threads", "1", *inputs,
+            "-filter_complex", ";".join(filter_parts),
+            "-map", f"[{last_label}]",
+            "-t", "10", "-r", "24",
+            "-c:v", "libx264", "-preset", preset, "-crf", crf,
+            "-pix_fmt", "yuv420p", *extra,
+            "-an", pass_out
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0 or not os.path.exists(pass_out):
+            raise RuntimeError("ffmpeg_render_failed: " + res.stderr[-250:])
 
     def render_job():
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        if res.returncode != 0 or not os.path.exists(out_path):
-            raise RuntimeError("ffmpeg_render_failed: " + res.stderr[-250:])
+        if not valid_slots:
+            run_pass(True, cover_path, [], out_path, True)
+            return {"size": os.path.getsize(out_path)}
+
+        batch_size = 3
+        batches = [valid_slots[i:i + batch_size] for i in range(0, len(valid_slots), batch_size)]
+        prev_path = cover_path
+        temp_files = []
+        try:
+            for bi, batch in enumerate(batches):
+                is_first = (bi == 0)
+                is_final = (bi == len(batches) - 1)
+                pass_out = out_path if is_final else os.path.join(work_dir, f"tmp_pass_{bi}.mp4")
+                if not is_final:
+                    temp_files.append(pass_out)
+                run_pass(is_first, prev_path, batch, pass_out, is_final)
+                if not is_first and os.path.exists(prev_path):
+                    try:
+                        os.remove(prev_path)
+                    except OSError:
+                        pass
+                prev_path = pass_out
+        finally:
+            for tf in temp_files:
+                if os.path.exists(tf):
+                    try:
+                        os.remove(tf)
+                    except OSError:
+                        pass
+
         return {"size": os.path.getsize(out_path)}
 
     task_id = start_bg_task(work_dir, render_job)
