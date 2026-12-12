@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.request
 import uuid
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
@@ -110,9 +112,106 @@ def cleanup_old_jobs(max_age_sec=7200):
         pass
 
 
+ABACUS_NS = "pipi-fofb-jini"
+
+
+def hit_counter(key):
+    def _run():
+        try:
+            url = f"https://abacus.jasoncameron.dev/hit/{ABACUS_NS}/{key}"
+            req = urllib.request.Request(url, headers={"User-Agent": "pipi-ultrasound/1.0"})
+            with urllib.request.urlopen(req, timeout=2.5) as resp:
+                resp.read()
+        except Exception:
+            pass
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def get_counter(key):
+    try:
+        url = f"https://abacus.jasoncameron.dev/get/{ABACUS_NS}/{key}"
+        req = urllib.request.Request(url, headers={"User-Agent": "pipi-ultrasound/1.0"})
+        with urllib.request.urlopen(req, timeout=2.5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return int(data.get("value", 0))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return 0
+        return None
+    except Exception:
+        return None
+
+
 @app.get("/")
 def index():
     return send_from_directory(BASE_DIR, "index.html")
+
+
+@app.post("/api/visit")
+def track_visit():
+    hit_counter("visits")
+    print("[STATS] visit", flush=True)
+    return jsonify(ok=True)
+
+
+@app.post("/api/photo_save")
+def track_photo_save():
+    hit_counter("photos")
+    print("[STATS] photo_save", flush=True)
+    return jsonify(ok=True)
+
+
+@app.get("/api/stats")
+def api_stats():
+    return jsonify(
+        ok=True,
+        visits=get_counter("visits"),
+        photos=get_counter("photos"),
+        videos=get_counter("videos"),
+        downloads=get_counter("downloads"),
+    )
+
+
+@app.get("/stats")
+def stats_page():
+    v = get_counter("visits")
+    p = get_counter("photos")
+    vid = get_counter("videos")
+    dl = get_counter("downloads")
+    fmt = lambda x: f"{x:,}" if isinstance(x, int) else "-"
+    html = f"""<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>초음파 레이아웃 이용 통계</title>
+<style>
+  body {{ margin:0; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif; background:#111; color:#fff; display:flex; min-height:100vh; align-items:center; justify-content:center; padding:20px; box-sizing:border-box; }}
+  .card {{ width:100%; max-width:380px; background:#1c1c1e; border-radius:20px; padding:24px; box-shadow:0 12px 32px rgba(0,0,0,.4); }}
+  h1 {{ margin:0 0 6px; font-size:20px; }}
+  .sub {{ margin:0 0 20px; font-size:13px; color:#9a9aa0; }}
+  .grid {{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }}
+  .box {{ background:#2c2c2e; border-radius:14px; padding:14px; }}
+  .label {{ font-size:12px; color:#a1a1a6; margin-bottom:6px; }}
+  .num {{ font-size:26px; font-weight:700; }}
+  .btn {{ margin-top:18px; width:100%; border:0; border-radius:12px; padding:12px; font-size:15px; font-weight:600; background:#fff; color:#111; cursor:pointer; }}
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>📊 이용 통계</h1>
+    <p class="sub">초음파 레이아웃 (pipi-fofb.onrender.com)</p>
+    <div class="grid">
+      <div class="box"><div class="label">방문 횟수</div><div class="num">{fmt(v)}</div></div>
+      <div class="box"><div class="label">영상 완성</div><div class="num">{fmt(vid)}</div></div>
+      <div class="box"><div class="label">영상 다운로드</div><div class="num">{fmt(dl)}</div></div>
+      <div class="box"><div class="label">사진 저장</div><div class="num">{fmt(p)}</div></div>
+    </div>
+    <button class="btn" onclick="location.reload()">새로고침</button>
+  </div>
+</body>
+</html>"""
+    return Response(html, mimetype="text/html")
 
 
 @app.get("/api/load")
@@ -312,6 +411,8 @@ def render_video():
     def render_job():
         if not valid_slots:
             run_pass(True, cover_path, [], out_path, True)
+            hit_counter("videos")
+            print("[STATS] video_rendered", flush=True)
             return {"size": os.path.getsize(out_path)}
 
         batch_size = 3
@@ -340,6 +441,8 @@ def render_video():
                     except OSError:
                         pass
 
+        hit_counter("videos")
+        print("[STATS] video_rendered", flush=True)
         return {"size": os.path.getsize(out_path)}
 
     task_id = start_bg_task(work_dir, render_job)
@@ -359,6 +462,8 @@ def download_video(sid):
     p = os.path.join(get_job_dir(sid), "export.mp4")
     if not os.path.exists(p):
         return ("Not found", 404)
+    hit_counter("downloads")
+    print("[STATS] video_download", flush=True)
     return send_file(p, mimetype="video/mp4", as_attachment=True, download_name="ultrasound-layout.mp4")
 
 

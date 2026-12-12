@@ -1205,6 +1205,7 @@
     btnDownloadLink.textContent = "다운로드";
     btnDownloadLink.href = url;
     btnDownloadLink.download = "ultrasound-layout.png";
+    fetch("api/photo_save", { method: "POST" }).catch(() => {});
     showExportPanel("result");
   }
 
@@ -1421,6 +1422,13 @@
       exportBackdrop.classList.remove("open");
     }
   });
+
+  try {
+    if (!sessionStorage.getItem("pipi_visited_v1")) {
+      sessionStorage.setItem("pipi_visited_v1", "1");
+      fetch("api/visit", { method: "POST" }).catch(() => {});
+    }
+  } catch {}
 
   render();
 })();
